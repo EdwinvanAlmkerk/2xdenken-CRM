@@ -273,6 +273,17 @@ async function saveFactuur(fid) {
   };
   showLoading();
   try {
+    // Controleer tegen de database, niet tegen de lokale lijst: een ander venster
+    // of apparaat kan intussen hetzelfde nummer hebben uitgegeven.
+    const bestaand = await supa(`/rest/v1/facturen?nummer=eq.${encodeURIComponent(nummer)}&select=id`);
+    if (bestaand.some(r => r.id !== fid)) {
+      const jaar = nummer.slice(0, 4);
+      const nrs = await supa(`/rest/v1/facturen?nummer=like.${jaar}*&select=nummer`);
+      const max = Math.max(0, ...nrs.map(r => r.nummer).filter(n => /^\d+$/.test(n) && n.length > 4).map(n => parseInt(n.slice(4), 10)));
+      const vrij = jaar + String(max + 1).padStart(2, '0');
+      document.getElementById('f-nr').value = vrij;
+      return alert(`Factuurnummer ${nummer} is al in gebruik (waarschijnlijk aangemaakt in een ander venster of op een ander apparaat).\n\nHet eerstvolgende vrije nummer ${vrij} is ingevuld. Controleer het en klik opnieuw op Opslaan.`);
+    }
     if (fid) {
       await supa(`/rest/v1/facturen?id=eq.${fid}`, { method: 'PATCH', body: JSON.stringify(toDB_factuur(data)) });
       DB.facturen = DB.facturen.map(f => f.id === fid ? { ...f, ...data } : f);
